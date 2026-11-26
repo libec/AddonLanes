@@ -3,7 +3,7 @@
 ## Notes: Your own addon presets side by side: presets are columns, addons are rows. Tick what each preset turns on, then switch. Minimap button, Options > AddOns, or /addonpresets.
 ## Author: libec
 ## Version: @project-version@
-## IconTexture: Interface\Icons\INV_Misc_Note_01
+## IconTexture: Interface\AddOns\AddonPresets\Media\Icon
 ## SavedVariables: AddonPresetsDB
 ## AddonCompartmentFunc: AddonPresets_OpenWindow
 

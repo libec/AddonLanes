@@ -6,7 +6,7 @@ local path = assert(arg[1], "usage: luajit tests/offline.lua AddonPresets.lua")
 -- A frame stand-in: any Method/Child is a callable stub, sizes are numbers, and SetScript keeps
 -- the handler so the test can fire it.
 local stub
-local NUM = { GetWidth = 700, GetHeight = 600 }
+local NUM = { GetWidth = 700, GetHeight = 600, GetStringWidth = 90 }
 local function field(k)
     if k:find("^%l") then return nil end -- unset data fields (cb.tip ...) are nil, as on real frames
     if NUM[k] then return function() return NUM[k] end end
@@ -34,6 +34,7 @@ local function session(savedDB)
         SetText = function(_, t) assert(type(t) == "string", "tooltip text must be a string") end,
     }, { __index = function() return function() end end })
     GameTooltip_Hide = function() end
+    HideUIPanel = function() end
     CreateFrame = function() local f = stub(); frames[#frames + 1] = f; return f end
     Settings = { RegisterCanvasLayoutCategory = function() return {} end, RegisterAddOnCategory = function() end }
     LibStub = function(name)
@@ -100,6 +101,24 @@ assert(not bare.on.EllesmereUI and not bare.on.EllesmereUIBags and not bare.on.E
 A.toggle(default, { "Baganator" })
 assert(default.on.Baganator and find("Baganator").on)
 
+-- Only differences: Baganator and the EllesmereUI family differ; Ghosty, Odd and this addon don't.
+db.diffOnly = true
+local shown = {}
+for _, e in ipairs(A.entries()) do
+    shown[#shown + 1] = e.name
+    assert(e.diff, e.name .. " is listed, so it differs")
+end
+assert(table.concat(shown, ",") == "Baganator,EllesmereUI", table.concat(shown, ","))
+db.diffOnly = nil
+
+-- Reorder: Bare moves left of Default, and no further.
+A.moveSet(bare, -1)
+assert(db.sets[1] == bare and db.sets[2] == default)
+A.moveSet(bare, -1)
+assert(db.sets[1] == bare and #db.sets == 2)
+A.moveSet(bare, 1)
+assert(db.sets[1] == default and db.sets[2] == bare)
+
 -- Window code runs (collapsed family = one row).
 local kinds = {}
 for _, e in ipairs(A.entries()) do kinds[e.kind] = (kinds[e.kind] or 0) + 1 end
@@ -109,6 +128,13 @@ for _, f in ipairs(frames) do -- hover everything that has a tooltip
     local onEnter = rawget(f, "__OnEnter")
     if onEnter then onEnter(f) end
 end
+for _, f in ipairs(frames) do -- the Options page takes the grid, then the window gets it back
+    local onShow = rawget(f, "__OnShow")
+    if onShow then onShow(f) end
+end
+db.diffOnly = true -- the window again, with Only differences ticked
+A.open()
+db.diffOnly = nil
 
 -- Minimap button registered with its saved position; its tooltip runs.
 assert(launcher and iconPos == db.minimap)

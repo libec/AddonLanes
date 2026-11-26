@@ -11,7 +11,7 @@ for flavor in _forever_ _retail_; do
     [ -d "$addons" ] || continue
     rm -rf "$addons/AddonPresets"
     mkdir "$addons/AddonPresets"
-    cp -R AddonPresets.lua Libs "$addons/AddonPresets/"
+    cp -R AddonPresets.lua Libs Media "$addons/AddonPresets/"
     sed "s/@project-version@/$version/" AddonPresets.toc > "$addons/AddonPresets/AddonPresets.toc"
     echo "AddonPresets $version -> $addons"
 done

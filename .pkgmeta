@@ -10,3 +10,4 @@ externals:
 ignore:
   - tests
   - deploy.sh
+  - Media/Icon.svg

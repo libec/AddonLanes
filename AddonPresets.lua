@@ -8,7 +8,7 @@
 local ADDON = ...
 local DB_NAME, OPEN_FUNC, POPUP = ADDON .. "DB", ADDON .. "_OpenWindow", ADDON .. "_DELETE_SET"
 local TITLE = C_AddOns.GetAddOnMetadata(ADDON, "Title") or ADDON
-local ICON = "Interface\\Icons\\INV_Misc_Note_01"
+local ICON = "Interface\\AddOns\\" .. ADDON .. "\\Media\\Icon" -- from Media/Icon.svg
 -- Layout. The name column grows with the window up to NAME_MAX; CHROME_W is the frame's
 -- own border, inset padding and scrollbar around the grid.
 local NAME_W, NAME_MAX, COL_W, NEW_W, ROW_H, HEAD_H = 220, 340, 92, 116, 24, 78
@@ -17,7 +17,7 @@ local PLUS, MINUS = "Interface\\Buttons\\UI-PlusButton-Up", "Interface\\Buttons\
 
 local db, applied, frame, refresh
 local ADDONS, TOPS, KIDS, DEPS, BY_LOWER = {}, {}, {}, {}, {}
-local expanded, filter, pendingId = {}, "", nil
+local expanded, filter = {}, ""
 
 local function char() return UnitGUID("player") end -- what the game's own AddOns list uses
 local function enabled(name) return C_AddOns.GetAddOnEnableState(name, char()) > 0 end
@@ -101,6 +101,26 @@ local function closest()
     return best
 end
 
+-- On in some presets, off in others.
+local function differs(name)
+    local first = db.sets[1].on[name] == true
+    for _, s in ipairs(db.sets) do
+        if (s.on[name] == true) ~= first then return true end
+    end
+    return false
+end
+
+-- Swaps `set` with its neighbour: dir -1 = one column left, 1 = right.
+local function moveSet(set, dir)
+    local sets = db.sets
+    for i, s in ipairs(sets) do
+        if s == set then
+            if sets[i + dir] then sets[i], sets[i + dir] = sets[i + dir], s end
+            return
+        end
+    end
+end
+
 local function setAddon(name, on)
     if on then C_AddOns.EnableAddOn(name, char()) else C_AddOns.DisableAddOn(name, char()) end
 end
@@ -125,28 +145,35 @@ local function toggle(set, members)
     if live then C_AddOns.SaveAddOns() end
 end
 
--- Rows shown for the current filter: plain addons, folded families, and this addon itself.
+-- Rows shown for the search and the Only differences box: plain addons, folded families,
+-- and this addon itself. `diff` = the row's addons are not the same in every preset.
 local function entries()
     local list = {}
-    local function hit(n) return filter == "" or n:lower():find(filter, 1, true) end
+    local function hit(n)
+        return (filter == "" or n:lower():find(filter, 1, true)) and (differs(n) or not db.diffOnly)
+    end
     for _, n in ipairs(TOPS) do
         local kids = KIDS[n]
         if n == ADDON then
             if hit(n) then list[#list + 1] = { kind = "self", name = n, label = n .. "  |cff888888always on|r" } end
         elseif not kids then
-            if hit(n) then list[#list + 1] = { kind = "addon", name = n, label = n, members = { n } } end
+            if hit(n) then list[#list + 1] = { kind = "addon", name = n, label = n, members = { n }, diff = differs(n) } end
         else
-            local members, hits = { n }, {}
+            local members, hits, diff = { n }, {}, false
             for _, k in ipairs(kids) do members[#members + 1] = k end
-            for _, m in ipairs(members) do if hit(m) then hits[#hits + 1] = m end end
+            for _, m in ipairs(members) do
+                if hit(m) then hits[#hits + 1] = m end
+                diff = diff or differs(m)
+            end
             if #hits > 0 then
                 local open = filter ~= "" or expanded[n]
-                list[#list + 1] = { kind = "group", name = n, members = members, open = open,
+                list[#list + 1] = { kind = "group", name = n, members = members, open = open, diff = diff,
                     label = n .. "  |cff888888" .. #members .. "|r" }
                 if open then
                     for _, m in ipairs(hits) do
                         local label = m == n and (n .. " (core)") or (m:sub(#n + 1):gsub("^_", ""))
-                        list[#list + 1] = { kind = "addon", name = m, label = label, members = { m }, indent = true }
+                        list[#list + 1] = { kind = "addon", name = m, label = label, members = { m }, indent = true,
+                            diff = differs(m) }
                     end
                 end
             end
@@ -216,6 +243,17 @@ local function headerCol(j)
 
     c.Count = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     c.Count:SetPoint("TOP", 0, -35)
+    for dir, side in pairs({ [-1] = "Prev", [1] = "Next" }) do -- ‹ › either side of the count
+        local b = CreateFrame("Button", nil, c)
+        b:SetSize(18, 18)
+        b:SetPoint("TOP", dir * 34, -31)
+        b:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. side .. "Page-Up")
+        b:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. side .. "Page-Down")
+        b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        b:SetScript("OnClick", function() moveSet(c.set, dir); refresh() end)
+        tooltip(b, dir < 0 and "Move left" or "Move right")
+        c[side] = b
+    end
     c.Badge = c:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     c.Badge:SetPoint("BOTTOM", 0, 12)
     c.Badge:SetText("CURRENT")
@@ -223,7 +261,7 @@ local function headerCol(j)
     c.Switch:SetSize(72, 20)
     c.Switch:SetPoint("BOTTOM", 0, 7)
     c.Switch:SetText("Switch")
-    c.Switch:SetScript("OnClick", function() pendingId = c.set.id; refresh() end)
+    c.Switch:SetScript("OnClick", function() switchTo(c.set) end)
     c.Del = CreateFrame("Button", nil, c, "UIPanelCloseButtonNoScripts")
     c.Del:SetSize(20, 20)
     c.Del:SetPoint("TOPRIGHT", 2, 2)
@@ -244,6 +282,14 @@ local function getRow(i)
         stripe:SetAllPoints()
         stripe:SetColorTexture(1, 1, 1, 0.03)
     end
+    r.Diff = r:CreateTexture(nil, "BACKGROUND", nil, 1) -- marks a row that differs: tint + gold edge
+    r.Diff:SetAllPoints()
+    r.Diff:SetColorTexture(1, 0.82, 0, 0.08)
+    r.Edge = r:CreateTexture(nil, "ARTWORK")
+    r.Edge:SetPoint("TOPLEFT")
+    r.Edge:SetPoint("BOTTOMLEFT")
+    r.Edge:SetWidth(3)
+    r.Edge:SetColorTexture(0.79, 0.64, 0)
     r.Fold = CreateFrame("Button", nil, r)
     r.Fold:SetHeight(ROW_H)
     r.Fold:SetPoint("LEFT")
@@ -312,42 +358,42 @@ local function paintCell(cb, e, s)
     end
 end
 
+local EDGE = "|TInterface\\Buttons\\WHITE8X8:13:3:0:0:8:8:0:8:0:8:201:163:0|t" -- the row mark, inline
+
 local function paintFoot(active)
-    local pending = pendingId and setById(pendingId)
-    frame.Confirm:SetShown(pending ~= nil)
-    frame.Cancel:SetShown(pending ~= nil)
-    frame.Reload:SetShown(not pending)
-    if pending then
-        local plus, minus = 0, 0
-        for _, n in ipairs(ADDONS) do
-            local want, now = pending.on[n] == true, enabled(n)
-            if want and not now then plus = plus + 1 elseif now and not want then minus = minus + 1 end
-        end
-        frame.Msg:SetFormattedText("Switch to |cffffd100%s|r: turns on |cff4fd98a%d|r, turns off |cffff6e5e%d|r, then reloads.",
-            pending.name, plus, minus)
-        return
-    end
-    local changes = 0
+    local changes, diff = 0, 0
     for _, n in ipairs(ADDONS) do
         if (active.on[n] == true) ~= applied[n] then changes = changes + 1 end
+        if differs(n) then diff = diff + 1 end
     end
+    local same = #ADDONS - diff
     frame.Reload:SetEnabled(changes > 0)
+    frame.DiffOnly:SetChecked(db.diffOnly)
     if changes > 0 then
         frame.Msg:SetFormattedText("%d change%s to |cffffd100%s|r take effect after a reload.",
             changes, changes == 1 and "" or "s", active.name)
+    elseif db.diffOnly then
+        frame.Msg:SetFormattedText("Hiding |cffffd100%d|r addon%s that %s the same in every preset.",
+            same, same == 1 and "" or "s", same == 1 and "is" or "are")
     else
-        frame.Msg:SetText("|cff9a9080Tick boxes to build a preset. Switch on a column turns that preset on.|r")
+        frame.Msg:SetFormattedText("%s  |cffffd100%d|r addon%s differ%s between presets. |cff9a9080Switch turns a preset on and reloads.|r",
+            EDGE, diff, diff == 1 and "" or "s", diff == 1 and "s" or "")
     end
 end
 
 refresh = function() -- may widen the window, which runs refresh once more at the new width
-    if not (frame and frame:IsShown()) then return end
+    if not (frame and frame.Body:IsVisible()) then return end
     local sets, active = db.sets, activeSet()
+    local host = frame.Body:GetParent() -- the window, or the Options > AddOns page
     local minW = CHROME_W + NAME_W + #sets * COL_W + NEW_W
-    frame:SetResizeBounds(minW, MIN_H)
-    if frame:GetWidth() < minW then frame:SetWidth(minW) end -- a new preset widens the window
-    local gridW = frame:GetWidth() - CHROME_W
-    local nameW = math.min(NAME_MAX, gridW - #sets * COL_W - NEW_W)
+    if host == frame then
+        frame:SetResizeBounds(minW, MIN_H)
+        if frame:GetWidth() < minW then frame:SetWidth(minW) end -- a new preset widens the window
+    end
+    local gridW = host:GetWidth() - CHROME_W
+    -- ponytail: the Options page can't widen, so with many presets its right columns are clipped;
+    -- scroll sideways there if people keep that many.
+    local nameW = math.max(120, math.min(NAME_MAX, gridW - #sets * COL_W - NEW_W))
     frame.Child:SetWidth(gridW)
     frame.Current:SetText("Current preset: |cffffffff" .. active.name .. "|r")
     frame.Who:SetText((UnitName("player") or "") .. " - switching applies to this character")
@@ -369,7 +415,8 @@ refresh = function() -- may widen the window, which runs refresh once more at th
         c.Badge:SetShown(isActive)
         c.Switch:SetShown(not isActive)
         c.Del:SetShown(not isActive)
-        if s.id == pendingId then c.Switch:LockHighlight() else c.Switch:UnlockHighlight() end
+        c.Prev:SetShown(j > 1)
+        c.Next:SetShown(j < #sets)
     end
     for j = #sets + 1, #head.cols do head.cols[j]:Hide() end
     head.New:ClearAllPoints()
@@ -395,6 +442,9 @@ refresh = function() -- may widen the window, which runs refresh once more at th
         r.Label:SetWidth(nameW - x - 6)
         r.Label:SetText(e.label)
         if e.indent or e.kind == "self" then r.Label:SetTextColor(0.75, 0.72, 0.66) else r.Label:SetTextColor(1, 1, 1) end
+        local mark = e.diff and not db.diffOnly -- with the box ticked every row differs
+        r.Diff:SetShown(mark)
+        r.Edge:SetShown(mark)
         for j, s in ipairs(sets) do
             local cb = getCell(r, j)
             cb.set = s
@@ -412,7 +462,11 @@ end
 
 local function build()
     frame = CreateFrame("Frame", ADDON .. "Frame", UIParent, "ButtonFrameTemplate")
-    if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(frame) end
+    if frame.SetPortraitToAsset then
+        frame:SetPortraitToAsset(ICON)
+    elseif ButtonFrameTemplate_HidePortrait then
+        ButtonFrameTemplate_HidePortrait(frame)
+    end
     local size = db.size or {}
     frame:SetSize(size[1] or 0, size[2] or DEFAULT_H) -- width 0 = narrowest that fits, set by refresh
     frame:SetPoint("CENTER")
@@ -424,26 +478,32 @@ local function build()
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-    frame:SetScript("OnHide", function() pendingId = nil end)
-    frame:SetScript("OnSizeChanged", function() refresh() end)
     if frame.SetTitle then frame:SetTitle(TITLE) end
     tinsert(UISpecialFrames, frame:GetName()) -- Esc closes it
 
+    -- Everything but the window chrome lives in `body`, which dock() moves between the window
+    -- and the Options > AddOns page.
+    local body = CreateFrame("Frame", nil, frame)
+    body:SetAllPoints()
+    body:SetClipsChildren(true)
+    frame.Body = body
+
     -- Header band between the title bar and the inset: current preset, character, search.
+    frame.Inset:SetParent(body)
     frame.Inset:ClearAllPoints()
     frame.Inset:SetPoint("TOPLEFT", 4, -66)
     frame.Inset:SetPoint("BOTTOMRIGHT", -6, 26) -- the template's own bottom: 26 px button bar below
-    frame.Current = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    frame.Current = body:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     frame.Current:SetPoint("TOPLEFT", 14, -29)
-    frame.Who = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    frame.Who = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     frame.Who:SetPoint("TOPLEFT", frame.Current, "BOTTOMLEFT", 0, -3)
-    local search = CreateFrame("EditBox", nil, frame, "SearchBoxTemplate")
+    local search = CreateFrame("EditBox", nil, body, "SearchBoxTemplate")
     search:SetSize(180, 20)
     search:SetPoint("TOPRIGHT", -14, -36)
     search:HookScript("OnTextChanged", function(self) filter = self:GetText():lower(); refresh() end)
 
     -- Grid inside the inset: column headers, then the scrolling rows.
-    local head = CreateFrame("Frame", nil, frame)
+    local head = CreateFrame("Frame", nil, body)
     head:SetPoint("TOPLEFT", frame.Inset, "TOPLEFT", 6, -4)
     head:SetPoint("TOPRIGHT", frame.Inset, "TOPRIGHT", -26, -4)
     head:SetHeight(HEAD_H)
@@ -468,7 +528,7 @@ local function build()
         startRename(head.cols[#db.sets])
     end)
 
-    local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+    local scroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
     scroll:SetPoint("BOTTOMRIGHT", frame.Inset, "BOTTOMRIGHT", -26, 30)
     local child = CreateFrame("Frame", nil, scroll)
@@ -479,12 +539,12 @@ local function build()
     frame.Child, frame.rows = child, {}
 
     -- Message strip along the bottom of the inset, one line.
-    local rule = frame:CreateTexture(nil, "ARTWORK")
+    local rule = body:CreateTexture(nil, "ARTWORK")
     rule:SetColorTexture(0.42, 0.35, 0.23, 0.6)
     rule:SetHeight(1)
     rule:SetPoint("BOTTOMLEFT", frame.Inset, "BOTTOMLEFT", 6, 28)
     rule:SetPoint("BOTTOMRIGHT", frame.Inset, "BOTTOMRIGHT", -6, 28)
-    frame.Msg = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    frame.Msg = body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     frame.Msg:SetPoint("LEFT", frame.Inset, "BOTTOMLEFT", 12, 14)
     frame.Msg:SetPoint("RIGHT", frame.Inset, "BOTTOMRIGHT", -12, 14)
     frame.Msg:SetJustifyH("LEFT")
@@ -492,7 +552,7 @@ local function build()
 
     -- Button bar below the inset; the resize grip takes the corner.
     local function barButton(text, width, onClick)
-        local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+        local b = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
         b:SetSize(width, 22)
         b:SetText(text)
         b:SetScript("OnClick", onClick)
@@ -500,10 +560,15 @@ local function build()
     end
     frame.Reload = barButton("Reload UI", 110, function() switchTo(activeSet()) end)
     frame.Reload:SetPoint("BOTTOMRIGHT", -22, 4)
-    frame.Confirm = barButton("Switch & reload", 130, function() switchTo(setById(pendingId)) end)
-    frame.Confirm:SetPoint("BOTTOMRIGHT", -22, 4)
-    frame.Cancel = barButton(CANCEL, 90, function() pendingId = nil; refresh() end)
-    frame.Cancel:SetPoint("RIGHT", frame.Confirm, "LEFT", -4, 0)
+    local diffLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    diffLabel:SetPoint("RIGHT", frame.Reload, "LEFT", -14, 0)
+    diffLabel:SetText("Only differences")
+    frame.DiffOnly = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+    frame.DiffOnly:SetSize(24, 24)
+    frame.DiffOnly:SetPoint("RIGHT", diffLabel, "LEFT", -1, 0)
+    frame.DiffOnly:SetHitRectInsets(0, -(diffLabel:GetStringWidth() + 2), 0, 0) -- the label clicks too
+    frame.DiffOnly:SetScript("OnClick", function(self) db.diffOnly = self:GetChecked() or nil; refresh() end)
+    tooltip(frame.DiffOnly, "Hide addons that are on in every preset, or off in every preset")
 
     local grip = CreateFrame("Button", nil, frame)
     grip:SetSize(16, 16)
@@ -516,12 +581,22 @@ local function build()
         frame:StopMovingOrSizing()
         db.size = { frame:GetWidth(), frame:GetHeight() }
     end)
+    body:SetScript("OnSizeChanged", function() refresh() end) -- last: refresh needs all of the above
+end
+
+local function dock(host)
+    frame.Body:SetParent(host)
+    frame.Body:ClearAllPoints()
+    frame.Body:SetAllPoints()
+    frame.Current:SetPoint("TOPLEFT", host == frame and 62 or 14, -29) -- clear of the window's portrait
 end
 
 local function openWindow(stayOpen)
     if not db then return end
     if not frame then build() end
     if frame:IsShown() and not stayOpen then frame:Hide() return end
+    if frame.Body:GetParent() ~= frame and frame.Body:IsVisible() then HideUIPanel(SettingsPanel) end -- take it off the Options page
+    dock(frame)
     frame:Show()
     frame:Raise()
     refresh()
@@ -535,7 +610,6 @@ StaticPopupDialogs[POPUP] = {
         for i, s in ipairs(db.sets) do
             if s == set then table.remove(db.sets, i) break end
         end
-        if pendingId == set.id then pendingId = nil end
         refresh()
     end,
     timeout = 0,
@@ -544,38 +618,17 @@ StaticPopupDialogs[POPUP] = {
     showAlert = true,
 }
 
--- Options > AddOns page: title, version, where else to open it, and an Open Options button
--- (same layout as Forever Dungeon Journal's page).
+-- Options > AddOns page: the window's grid itself, moved onto the page while it shows.
 local function optionsPage()
     if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
     local panel = CreateFrame("Frame")
     panel.name = TITLE
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-    title:SetPoint("CENTER", panel, "CENTER", 30, 120)
-    local font, _, flags = title:GetFont()
-    if font then title:SetFont(font, 56, flags) end
-    title:SetText(TITLE)
-    title:SetTextColor(1, 0.82, 0)
-    local icon = panel:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(56, 56)
-    icon:SetPoint("RIGHT", title, "LEFT", -14, 0)
-    icon:SetTexture(ICON)
-    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    local version = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightLarge")
-    version:SetPoint("TOP", title, "BOTTOM", -30, -26)
-    version:SetText("Version " .. (C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?"))
-    local access = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    access:SetPoint("TOP", version, "BOTTOM", 0, -14)
-    access:SetText("Also from the minimap button, the minimap addon menu, or /" .. ADDON:lower())
-    local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    open:SetSize(300, 44)
-    open:SetPoint("TOP", access, "BOTTOM", 0, -30)
-    open:SetNormalFontObject("GameFontNormalHuge")
-    open:SetHighlightFontObject("GameFontHighlightHuge")
-    open:SetText("Open Options")
-    open:SetScript("OnClick", function()
-        if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
-        openWindow(true)
+    panel:SetScript("OnShow", function(self)
+        if not db then return end
+        if not frame then build() end
+        frame:Hide() -- one grid: the page takes it from the window
+        dock(self)
+        refresh()
     end)
     Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(panel, TITLE))
 end
@@ -644,6 +697,6 @@ loader:SetScript("OnEvent", init)
 
 _G[ADDON] = { -- for tests/offline.lua
     init = init, open = function() openWindow(true) end, entries = entries,
-    blocker = blocker, toggle = toggle, switchTo = switchTo, newSet = newSet,
+    blocker = blocker, toggle = toggle, switchTo = switchTo, newSet = newSet, moveSet = moveSet,
     activeSet = activeSet, tops = TOPS, kids = KIDS,
 }

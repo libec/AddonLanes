@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Addon Presets icon: preset columns. Media/Icon.tga is made from this (see README). -->
+  <rect width="64" height="64" fill="#13202d"/>
+  <rect x="9" y="13" width="13" height="38" rx="2" fill="#22374b" stroke="#7590a8" stroke-width="1.5"/>
+  <rect x="25.5" y="8" width="13" height="48" rx="2" fill="#4d3a0c" stroke="#ffd100" stroke-width="2"/>
+  <rect x="42" y="13" width="13" height="38" rx="2" fill="#22374b" stroke="#7590a8" stroke-width="1.5"/>
+  <g fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 22l2.6 2.6 5-5.2M12 40l2.6 2.6 5-5.2M45 31l2.6 2.6 5-5.2" stroke="#d6e4f0"/>
+    <path d="M28.5 20l2.6 2.6 5-5.2M28.5 31l2.6 2.6 5-5.2M28.5 42l2.6 2.6 5-5.2" stroke="#fff3b8"/>
+  </g>
+  <rect x="1.5" y="1.5" width="61" height="61" fill="none" stroke="#ffffff" stroke-opacity="0.14"/>
+  <rect x="0.5" y="0.5" width="63" height="63" fill="none" stroke="#000000"/>
+</svg>
