@@ -11,3 +11,4 @@ ignore:
   - tests
   - deploy.sh
   - Media/Icon.svg
+  - screenshots
