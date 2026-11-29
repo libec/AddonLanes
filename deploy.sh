@@ -9,9 +9,9 @@ version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
 for flavor in _forever_ _retail_; do
     addons="$wow/$flavor/Interface/AddOns"
     [ -d "$addons" ] || continue
-    rm -rf "$addons/AddonPresets"
-    mkdir "$addons/AddonPresets"
-    cp -R AddonPresets.lua Libs Media "$addons/AddonPresets/"
-    sed "s/@project-version@/$version/" AddonPresets.toc > "$addons/AddonPresets/AddonPresets.toc"
-    echo "AddonPresets $version -> $addons"
+    rm -rf "$addons/AddonLanes"
+    mkdir "$addons/AddonLanes"
+    cp -R AddonLanes.lua Libs Media "$addons/AddonLanes/"
+    sed "s/@project-version@/$version/" AddonLanes.toc > "$addons/AddonLanes/AddonLanes.toc"
+    echo "AddonLanes $version -> $addons"
 done

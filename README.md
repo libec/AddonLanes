@@ -1,4 +1,4 @@
-# Addon Presets
+# Addon Lanes
 
 Your addon presets side by side, for World of Warcraft Retail and WoW Forever.
 
@@ -17,15 +17,15 @@ suite in one preset and the plain Blizzard look in another, and flip between the
   of them on.
 - A red tick warns when an addon needs a dependency that is off in that preset, or not installed.
 - Addons you install later join the preset you are in.
-- Open it from the minimap button, the addon compartment or `/addonpresets`. It also sits in
-  Options → AddOns. `/addonpresets <preset name>` switches straight away.
+- Open it from the minimap button, the addon compartment or `/addonlanes`. It also sits in
+  Options → AddOns. `/addonlanes <preset name>` switches straight away.
 
 ## Run it from source
 
 - `Libs/` is not in git. For a release, the [BigWigs packager](https://github.com/BigWigsMods/packager)
   fetches the libraries listed in `.pkgmeta`. For a local copy, take `Libs/` from a release zip.
 - `./deploy.sh` copies the addon into the local `_retail_` and `_forever_` AddOns folders.
-- `luajit tests/offline.lua AddonPresets.lua` runs the offline check (Lua 5.1, no game needed).
+- `luajit tests/offline.lua AddonLanes.lua` runs the offline check (Lua 5.1, no game needed).
 - The icon: edit `Media/Icon.svg`, then
   `rsvg-convert -w 128 -h 128 Media/Icon.svg | magick - -compress None Media/Icon.tga`.
 - Releases: push a tag (`git tag v0.2.0 && git push --tags`). A GitHub Action runs the packager,

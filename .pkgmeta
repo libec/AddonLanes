@@ -1,4 +1,4 @@
-package-as: AddonPresets
+package-as: AddonLanes
 
 # Libs/ is gitignored: the packager fetches these, ./deploy.sh uses the local copy.
 externals:

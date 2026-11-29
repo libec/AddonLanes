@@ -1,7 +1,7 @@
--- Offline check, no game needed: luajit tests/offline.lua AddonPresets.lua
+-- Offline check, no game needed: luajit tests/offline.lua AddonLanes.lua
 -- Stubs the WoW API, loads the addon twice (two sessions), asserts the set logic and runs
 -- the window code through no-op frames. Not listed in the TOC, so WoW never loads it.
-local path = assert(arg[1], "usage: luajit tests/offline.lua AddonPresets.lua")
+local path = assert(arg[1], "usage: luajit tests/offline.lua AddonLanes.lua")
 
 -- A frame stand-in: any Method/Child is a callable stub, sizes are numbers, and SetScript keeps
 -- the handler so the test can fire it.
@@ -51,16 +51,16 @@ local function session(savedDB)
         DisableAddOn = function(name) find(name).on = false end,
         DoesAddOnExist = function(name) return name:find("^Blizzard_") ~= nil or find(name) ~= nil end,
         SaveAddOns = function() end,
-        GetAddOnMetadata = function() return "Addon Presets" end,
+        GetAddOnMetadata = function() return "Addon Lanes" end,
     }
-    AddonPresetsDB = savedDB
-    assert(loadfile(path))("AddonPresets")
-    AddonPresets.init()
-    return AddonPresets, AddonPresetsDB
+    AddonLanesDB = savedDB
+    assert(loadfile(path))("AddonLanes")
+    AddonLanes.init()
+    return AddonLanes, AddonLanesDB
 end
 
 addons = {
-    { name = "AddonPresets", on = true },
+    { name = "AddonLanes", on = true },
     { name = "Baganator", on = false },
     { name = "EllesmereUI", on = true },
     { name = "EllesmereUIBags", deps = { "EllesmereUI" }, on = true },
@@ -74,7 +74,7 @@ local EUI = { "EllesmereUI", "EllesmereUIBags", "EllesmereUIOptions" }
 local A, db = session(nil)
 assert(#db.sets == 1 and db.sets[1].name == "Default", "one default preset")
 local default = db.sets[1]
-assert(default.on.EllesmereUIBags and not default.on.Baganator and not default.on.AddonPresets)
+assert(default.on.EllesmereUIBags and not default.on.Baganator and not default.on.AddonLanes)
 assert(A.activeSet() == default)
 assert(#A.kids.EllesmereUI == 2 and #A.tops == 5, "EllesmereUI* folds under EllesmereUI")
 
@@ -143,7 +143,7 @@ launcher.OnTooltipShow(stub())
 -- Switching: checked on, unchecked off, this addon untouched, reload.
 A.switchTo(bare)
 assert(reloads == 1 and A.activeSet() == bare)
-assert(not find("EllesmereUIBags").on and not find("Baganator").on and find("Ghosty").on and find("AddonPresets").on)
+assert(not find("EllesmereUIBags").on and not find("Baganator").on and find("Ghosty").on and find("AddonLanes").on)
 
 -- Next session: a newly installed addon lands in the current set only.
 addons[#addons + 1] = { name = "NewThing", on = true }

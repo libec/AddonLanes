@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- Addon Presets icon: preset columns. Media/Icon.tga is made from this (see README). -->
+  <!-- Addon Lanes icon: preset columns. Media/Icon.tga is made from this (see README). -->
   <rect width="64" height="64" fill="#13202d"/>
   <rect x="9" y="13" width="13" height="38" rx="2" fill="#22374b" stroke="#7590a8" stroke-width="1.5"/>
   <rect x="25.5" y="8" width="13" height="48" rx="2" fill="#4d3a0c" stroke="#ffd100" stroke-width="2"/>

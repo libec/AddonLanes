@@ -1,0 +1,15 @@
+## Interface: 120105, 16001
+## Title: Addon Lanes
+## Notes: Your own addon presets side by side: presets are columns, addons are rows. Tick what each preset turns on, then switch. Minimap button, Options > AddOns, or /addonlanes.
+## Author: libec
+## Version: @project-version@
+## X-Curse-Project-ID: 1839320
+## IconTexture: Interface\AddOns\AddonLanes\Media\Icon
+## SavedVariables: AddonLanesDB
+## AddonCompartmentFunc: AddonLanes_OpenWindow
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+AddonLanes.lua
